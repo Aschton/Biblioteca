@@ -12,6 +12,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,7 +72,11 @@ class MuseumFormViewModelTest {
         vm.save(publishDirectly = true)
 
         coVerify { repo.save(match { it.id == 4L && !it.published }, false) }
-        coVerify { notifications.publish("Ficha actualizada", any(), any(), any(), any(), any(), any()) }
-        assertFalse(vm.form.value.savedOnline)
+        // Sin backend: no se guarda, no se notifica y se muestra el aviso
+        coVerify(exactly = 0) { notifications.publish(any(), any(), any(), any(), any(), any(), any()) }
+        assertFalse(vm.form.value.saved)
+        assertEquals(cl.duoc.museo.data.repository.NO_BACKEND, vm.form.value.error)
+        vm.clearError()
+        assertNull(vm.form.value.error)
     }
 }

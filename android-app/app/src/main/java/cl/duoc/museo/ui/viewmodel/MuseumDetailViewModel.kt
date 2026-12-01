@@ -1,5 +1,6 @@
 package cl.duoc.museo.ui.viewmodel
 
+import cl.duoc.museo.data.repository.NO_BACKEND
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -83,8 +84,8 @@ class MuseumDetailViewModel(
     fun setPublished(published: Boolean) = viewModelScope.launch {
         val m = museum.value ?: return@launch
         val online = repo.setPublished(m, published)
-        _message.value = (if (published) "Ficha publicada" else "Publicación retirada") +
-            if (online) "" else " (guardado localmente)"
+        _message.value = if (!online) NO_BACKEND
+        else if (published) "Ficha publicada" else "Publicación retirada"
     }
 
     fun clearMessage() { _message.value = null }

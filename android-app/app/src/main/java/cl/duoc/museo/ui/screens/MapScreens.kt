@@ -469,10 +469,11 @@ fun MuseumFormScreen(onBack: () -> Unit) {
 
     LaunchedEffect(f.saved) {
         if (f.saved) {
-            toast(context, if (f.savedOnline) "Ficha guardada en el servidor" else "Ficha guardada localmente (se sincronizará luego)")
+            toast(context, "Ficha guardada en el servidor")
             onBack()
         }
     }
+    LaunchedEffect(f.error) { f.error?.let { toast(context, it); vm.clearError() } }
 
     Scaffold(topBar = { MuseoTopBar(if (vm.isNew) "Registrar museo virtual" else "Corregir ficha", onBack = onBack) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp)) {

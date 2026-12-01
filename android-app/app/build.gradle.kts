@@ -117,9 +117,10 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
 
-    // Pruebas unitarias: JUnit 4 + MockK + corrutinas + servidor HTTP falso para la API externa
-    testImplementation(libs.junit)
-    testImplementation(libs.mockk)
+    // Pruebas unitarias (src/test): JUnit 4 + Kotest (shouldBe) + MockK + corrutinas
+    testImplementation(libs.junit)                     // Ejecuta las pruebas
+    testImplementation(libs.kotest.assertions)         // Verificaciones: shouldBe
+    testImplementation(libs.mockk)                     // Simula dependencias
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }

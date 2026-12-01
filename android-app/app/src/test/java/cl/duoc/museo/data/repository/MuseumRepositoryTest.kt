@@ -86,25 +86,20 @@ class MuseumRepositoryTest {
         coVerify { museumDao.upsert(match { it.id == 4L && it.createdBy == 9L }) }
     }
 
-    @Test fun `sin conexion la ficha nueva queda pendiente de sincronizar`() = runTest {
+    @Test fun `sin backend la ficha nueva no se guarda`() = runTest {
         coEvery { api.createMuseum(any()) } throws IOException()
-        val saved = slot<MuseumEntity>()
-        coEvery { museumDao.upsert(capture(saved)) } returns Unit
 
         assertFalse(repo.save(Fixtures.museum(id = 0), isNew = true))
 
-        assertTrue(saved.captured.pendingSync)
-        assertTrue(saved.captured.qrCode.startsWith("MUSEO:"))
-        assertEquals(1L, saved.captured.createdBy)
+        coVerify(exactly = 0) { museumDao.upsert(any()) }
     }
 
-    @Test fun `sin conexion la edicion se guarda tal cual`() = runTest {
-        val m = Fixtures.museum(id = 4)
+    @Test fun `sin backend la edicion no se guarda`() = runTest {
         coEvery { api.updateMuseum(any(), any()) } throws IOException()
 
-        assertFalse(repo.save(m, isNew = false))
+        assertFalse(repo.save(Fixtures.museum(id = 4), isNew = false))
 
-        coVerify { museumDao.upsert(m) }
+        coVerify(exactly = 0) { museumDao.upsert(any()) }
     }
 
     @Test fun `publicar usa la actualizacion`() = runTest {

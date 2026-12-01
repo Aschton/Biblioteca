@@ -47,7 +47,7 @@ class MuseumRepository(
         }
     }
 
-    /** Crea o actualiza una ficha (Investigador). Devuelve true si quedó en el backend. */
+    /** Crea o actualiza una ficha (Investigador). Devuelve false si no hay backend; en ese caso no se guarda nada. */
     suspend fun save(museum: MuseumEntity, isNew: Boolean): Boolean {
         val userId = session.currentId()
         return try {
@@ -56,11 +56,6 @@ class MuseumRepository(
             dao.upsert(saved.toEntity().copy(createdBy = museum.createdBy ?: userId, imageUrl = museum.imageUrl))
             true
         } catch (e: Exception) {
-            val local = if (isNew) {
-                val id = System.currentTimeMillis() % 1_000_000_000L + 1000L
-                museum.copy(id = id, qrCode = "MUSEO:$id", createdBy = userId, pendingSync = true)
-            } else museum
-            dao.upsert(local)
             false
         }
     }

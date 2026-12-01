@@ -346,7 +346,7 @@ fun ProductFormScreen(onBack: () -> Unit) {
 
     LaunchedEffect(f.saved) {
         if (f.saved) {
-            toast(context, if (f.savedOnline) "Guardado en el servidor" else "Guardado localmente (sin conexión)")
+            toast(context, "Guardado en el servidor")
             onBack()
         }
     }

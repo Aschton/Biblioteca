@@ -6,7 +6,10 @@ import cl.duoc.museo.catalogo.repository.ProductRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
 
 import java.util.List;
 
@@ -39,10 +42,43 @@ public class ProductService {
     }
 
     public Product update(Long id, Product body) {
-        get(id);
+        Product actual = get(id);
         body.setId(id);
         body.setQrCode("PROD:" + id);
+        // La app no envía la foto en el JSON: se conserva la que ya estaba guardada
+        body.setImageData(actual.getImageData());
+        body.setImageType(actual.getImageType());
+        if (actual.getImageData() != null) body.setImageUrl(actual.getImageUrl());
         return repo.save(body);
+    }
+
+    /**
+     * Guarda la foto del producto en MySQL y deja en imageUrl la dirección para descargarla.
+     * @param publicUrl URL completa del endpoint GET de la imagen (la arma el controller).
+     */
+    public Product saveImage(Long id, MultipartFile file, String publicUrl) {
+        if (file == null || file.isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Debes enviar una imagen");
+        String type = file.getContentType() == null ? "image/jpeg" : file.getContentType();
+        if (!type.startsWith("image/"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El archivo debe ser una imagen");
+        Product p = get(id);
+        try {
+            p.setImageData(file.getBytes());
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo leer la imagen");
+        }
+        p.setImageType(type);
+        p.setImageUrl(publicUrl);
+        return repo.save(p);
+    }
+
+    /** Devuelve el producto si tiene foto guardada; si no, 404. */
+    public Product getWithImage(Long id) {
+        Product p = get(id);
+        if (p.getImageData() == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El producto no tiene foto");
+        return p;
     }
 
     public Product deactivate(Long id) {

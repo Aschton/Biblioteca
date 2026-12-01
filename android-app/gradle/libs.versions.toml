@@ -18,6 +18,7 @@ zxing = "3.5.3"
 coroutines = "1.9.0"
 junit = "4.13.2"
 mockk = "1.13.13"
+kotest = "5.9.1"
 kover = "0.9.0"
 
 [libraries]
@@ -51,6 +52,7 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+kotest-assertions = { group = "io.kotest", name = "kotest-assertions-core", version.ref = "kotest" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 

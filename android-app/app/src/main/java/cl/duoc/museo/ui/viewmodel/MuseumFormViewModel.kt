@@ -1,5 +1,6 @@
 package cl.duoc.museo.ui.viewmodel
 
+import cl.duoc.museo.data.repository.NO_BACKEND
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,7 +29,8 @@ data class MuseumForm(
     val errors: Map<String, String> = emptyMap(),
     val saving: Boolean = false,
     val saved: Boolean = false,
-    val savedOnline: Boolean = false
+    val savedOnline: Boolean = false,
+    val error: String? = null
 )
 
 class MuseumFormViewModel(
@@ -57,6 +59,8 @@ class MuseumFormViewModel(
 
     fun update(t: (MuseumForm) -> MuseumForm) = _form.update(t)
 
+    fun clearError() = _form.update { it.copy(error = null) }
+
     fun save(publishDirectly: Boolean) {
         val f = _form.value
         val lat = f.latitude.replace(',', '.').toDoubleOrNull()
@@ -84,6 +88,10 @@ class MuseumFormViewModel(
                 published = if (isNew) publishDirectly else (original?.published ?: false)
             )
             val online = repo.save(entity, isNew)
+            if (!online) {
+                _form.update { it.copy(saving = false, error = NO_BACKEND) }
+                return@launch
+            }
             notifications.publish(
                 if (isNew) "Nueva ficha registrada" else "Ficha actualizada",
                 "${entity.name} (${entity.country}) espera revisión",

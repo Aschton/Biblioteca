@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -28,6 +29,16 @@ public class Product {
     private boolean active = true;
     private String qrCode;
     private Double rating = 0.0;
+
+    /** Foto del producto guardada en MySQL (columna LONGBLOB). No se envía en el JSON: se pide por su endpoint. */
+    @Lob
+    @Column(columnDefinition = "LONGBLOB")
+    @JsonIgnore
+    private byte[] imageData;
+
+    /** Tipo de la imagen guardada, por ejemplo image/jpeg. */
+    @JsonIgnore
+    private String imageType;
 
     public Product() {}
 
@@ -59,4 +70,8 @@ public class Product {
     public void setQrCode(String qrCode) { this.qrCode = qrCode; }
     public Double getRating() { return rating; }
     public void setRating(Double rating) { this.rating = rating; }
+    public byte[] getImageData() { return imageData; }
+    public void setImageData(byte[] imageData) { this.imageData = imageData; }
+    public String getImageType() { return imageType; }
+    public void setImageType(String imageType) { this.imageType = imageType; }
 }

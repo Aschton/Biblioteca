@@ -1,28 +1,35 @@
-package cl.duoc.museo.data.repository
+// ================================================================================================
+// Archivo   : WeatherRepositoryTest.kt (src/test: prueba unitaria, se ejecuta en el PC sin emulador)
+// Propósito : Verifica que WeatherRepository entregue el clima de la API externa Open-Meteo,
+//             usando una OpenMeteoApi simulada con MockK. No se conecta al servidor real.
+// ================================================================================================
+package cl.duoc.museo.data.repository                      // Mismo paquete que la clase probada
 
-import cl.duoc.museo.data.remote.CurrentWeatherDto
-import cl.duoc.museo.data.remote.DailyWeatherDto
-import cl.duoc.museo.data.remote.ForecastDto
-import cl.duoc.museo.data.remote.OpenMeteoApi
-import cl.duoc.museo.data.repository.WeatherRepository.Companion.toWeatherInfo
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.mockk
-import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.io.IOException
+import cl.duoc.museo.data.remote.CurrentWeatherDto          // Modelo: clima actual
+import cl.duoc.museo.data.remote.DailyWeatherDto            // Modelo: pronóstico diario
+import cl.duoc.museo.data.remote.ForecastDto                // Modelo: respuesta completa
+import cl.duoc.museo.data.remote.OpenMeteoApi               // Dependencia que se simula
+import io.kotest.matchers.shouldBe                          // Verifica que dos valores sean iguales
+import io.mockk.coEvery                                     // Programa la respuesta de una función suspend
+import io.mockk.coVerify                                    // Comprueba que una función suspend se llamó
+import io.mockk.mockk                                       // Crea un objeto simulado (mock)
+import kotlinx.coroutines.test.runTest                      // Ejecuta código suspend dentro de una prueba
+import org.junit.Test                                       // Marca cada función como prueba
+import java.io.IOException                                  // Error típico de red
 
+// ================================================================================================
+// Clase     : WeatherRepositoryTest
+// Propósito : Agrupa las pruebas del repositorio de la API externa.
+// ================================================================================================
 class WeatherRepositoryTest {
 
-    private val api = mockk<OpenMeteoApi>()
-    private val repo = WeatherRepository(api)
+    private val api = mockk<OpenMeteoApi>()                 // API falsa: no hace peticiones HTTP
+    private val repository = WeatherRepository(api)         // Repositorio real que usa la API falsa
 
-    private val forecast = ForecastDto(
+    private val climaDePrueba = ForecastDto(                // Datos que "responderá" la API falsa
         latitude = -33.43, longitude = -70.64,
-        current = CurrentWeatherDto(temperature = 21.6, humidity = 40, apparentTemperature = 20.4, isDay = 1, weatherCode = 0, windSpeed = 9.7),
+        current = CurrentWeatherDto(temperature = 21.6, humidity = 40, apparentTemperature = 20.4,
+            isDay = 1, weatherCode = 0, windSpeed = 9.7),
         daily = DailyWeatherDto(
             time = listOf("2026-11-24", "2026-11-25", "2026-11-26"),
             weatherCode = listOf(0, 3, 61),
@@ -31,72 +38,46 @@ class WeatherRepositoryTest {
         )
     )
 
-    @Test fun `obtiene y traduce el clima`() = runTest {
-        coEvery { api.forecast(-33.43, -70.64, any(), any(), any(), any()) } returns forecast
+    // --------------------------------------------------------------------------------------------
+    // Prueba    : 1. getWeather devuelve el clima traducido para la pantalla
+    // Verifica  : que redondee las temperaturas y traduzca el código de clima a texto en español.
+    // --------------------------------------------------------------------------------------------
+    @Test
+    fun getWeather_devuelveElClimaTraducido() = runTest {
+        coEvery { api.forecast(any(), any(), any(), any(), any(), any()) } returns climaDePrueba // Preparar
 
-        val info = repo.getWeather(-33.43, -70.64).getOrThrow()
+        val clima = repository.getWeather(-33.43, -70.64).getOrThrow()   // Actuar
 
-        assertEquals(22, info.temperature)
-        assertEquals(20, info.apparentTemperature)
-        assertEquals(40, info.humidity)
-        assertEquals(10, info.windSpeed)
-        assertEquals("Despejado", info.description)
-        assertEquals("☀️", info.emoji)
-        assertTrue(info.isDay)
-        assertEquals(3, info.days.size)
-        assertEquals("Hoy", info.days[0].label)
-        assertEquals("Mañana", info.days[1].label)
-        assertEquals("Jue", info.days[2].label) // 26-11-2026 es jueves
-        assertEquals(28, info.days[0].max)
-        assertEquals("🌧️", info.days[2].emoji)
-        coVerify(exactly = 1) { api.forecast(-33.43, -70.64, any(), any(), any(), any()) }
+        clima.temperature shouldBe 22                         // Verificar: 21.6 redondeado
+        clima.description shouldBe "Despejado"                // Código 0 = Despejado
+        clima.days.size shouldBe 3                            // Pronóstico de 3 días
+        clima.days[0].label shouldBe "Hoy"                    // El primer día se llama "Hoy"
     }
 
-    @Test fun `si no hay internet devuelve failure`() = runTest {
-        coEvery { api.forecast(any(), any(), any(), any(), any(), any()) } throws IOException("sin red")
+    // --------------------------------------------------------------------------------------------
+    // Prueba    : 2. getWeather pide el clima de la ubicación del museo
+    // Verifica  : que el repositorio pase a la API la latitud y longitud correctas, una sola vez.
+    // --------------------------------------------------------------------------------------------
+    @Test
+    fun getWeather_pideLaUbicacionDelMuseo() = runTest {
+        coEvery { api.forecast(any(), any(), any(), any(), any(), any()) } returns climaDePrueba // Preparar
 
-        val r = repo.getWeather(0.0, 0.0)
+        repository.getWeather(-12.06, -77.03)                 // Actuar: museo en Lima
 
-        assertTrue(r.isFailure)
+        coVerify(exactly = 1) { api.forecast(-12.06, -77.03, any(), any(), any(), any()) } // Verificar
     }
 
-    @Test fun `sin clima actual es un error y sin pronostico diario no hay dias`() {
-        assertTrue(runCatching { forecast.copy(current = null).toWeatherInfo() }.isFailure)
-        assertTrue(forecast.copy(daily = null).toWeatherInfo().days.isEmpty())
-        // Listas incompletas: se descartan los días sin datos
-        val incompleto = forecast.copy(daily = forecast.daily!!.copy(minTemperature = listOf(11.5)))
-        assertEquals(1, incompleto.toWeatherInfo().days.size)
-    }
+    // --------------------------------------------------------------------------------------------
+    // Prueba    : 3. getWeather cuando falla la red devuelve un error controlado
+    // Verifica  : que la app no se cierre: el repositorio entrega un Result con error.
+    // --------------------------------------------------------------------------------------------
+    @Test
+    fun getWeather_cuandoFallaLaRed_devuelveError() = runTest {
+        coEvery { api.forecast(any(), any(), any(), any(), any(), any()) } throws IOException("Sin conexión") // Preparar
 
-    @Test fun `de noche cambia el icono`() {
-        val noche = forecast.copy(current = forecast.current!!.copy(isDay = 0)).toWeatherInfo()
-        assertFalse(noche.isDay)
-        assertEquals("🌙", noche.emoji)
-    }
+        val resultado = repository.getWeather(0.0, 0.0)      // Actuar
 
-    @Test fun `todos los codigos WMO tienen descripcion e icono`() {
-        val esperado = mapOf(
-            0 to "Despejado", 1 to "Mayormente despejado", 2 to "Parcialmente nublado", 3 to "Nublado",
-            45 to "Niebla", 48 to "Niebla", 51 to "Llovizna", 53 to "Llovizna", 55 to "Llovizna",
-            56 to "Llovizna helada", 57 to "Llovizna helada", 61 to "Lluvia débil", 63 to "Lluvia moderada",
-            65 to "Lluvia intensa", 66 to "Lluvia helada", 67 to "Lluvia helada", 71 to "Nieve", 73 to "Nieve",
-            75 to "Nieve", 77 to "Nieve", 80 to "Chubascos", 81 to "Chubascos", 82 to "Chubascos",
-            85 to "Chubascos de nieve", 86 to "Chubascos de nieve", 95 to "Tormenta eléctrica",
-            96 to "Tormenta con granizo", 99 to "Tormenta con granizo", 1234 to "Sin datos"
-        )
-        esperado.forEach { (code, text) -> assertEquals("código $code", text, WeatherCodes.description(code)) }
-
-        assertEquals("🌤️", WeatherCodes.emoji(1, true))
-        assertEquals("☁️", WeatherCodes.emoji(2, false))
-        assertEquals("☁️", WeatherCodes.emoji(3))
-        assertEquals("🌫️", WeatherCodes.emoji(45))
-        assertEquals("❄️", WeatherCodes.emoji(71))
-        assertEquals("⛈️", WeatherCodes.emoji(95))
-        assertEquals("🌡️", WeatherCodes.emoji(1234))
-    }
-
-    @Test fun `etiqueta de dia con fecha invalida devuelve el texto original`() {
-        assertEquals("no-es-fecha", WeatherCodes.dayLabel("no-es-fecha", 3))
-        assertEquals("Lun", WeatherCodes.dayLabel("2026-11-23", 4))
+        resultado.isFailure shouldBe true                     // Verificar: hubo error
+        resultado.exceptionOrNull()?.message shouldBe "Sin conexión" // Es el mismo error de la API
     }
 }

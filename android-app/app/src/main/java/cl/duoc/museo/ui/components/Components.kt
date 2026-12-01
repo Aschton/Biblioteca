@@ -215,7 +215,8 @@ fun SuccessCheck(size: Dp = 96.dp, color: Color = Teal) {
     }
 }
 
-fun toast(context: Context, msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+fun toast(context: Context, msg: String) =
+    Toast.makeText(context, msg, if (msg.length > 40) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 
 /** Guarda una foto de la cámara en almacenamiento interno y devuelve la ruta. */
 fun saveBitmap(context: Context, bitmap: Bitmap): String {

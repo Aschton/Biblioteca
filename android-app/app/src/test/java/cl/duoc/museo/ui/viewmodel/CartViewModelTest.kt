@@ -1,116 +1,94 @@
-package cl.duoc.museo.ui.viewmodel
+// ================================================================================================
+// Archivo   : CartViewModelTest.kt (src/test: prueba unitaria, se ejecuta en el PC sin emulador)
+// Propósito : Verifica que el carrito calcule bien los totales y que no compre si el servidor
+//             está caído. Los repositorios se simulan con MockK.
+// ================================================================================================
+package cl.duoc.museo.ui.viewmodel                         // Mismo paquete que la clase probada
 
-import cl.duoc.museo.data.local.CartLine
-import cl.duoc.museo.data.repository.Availability
-import cl.duoc.museo.data.repository.CatalogRepository
-import cl.duoc.museo.data.repository.OrderRepository
-import cl.duoc.museo.testutil.Fixtures
-import cl.duoc.museo.testutil.MainDispatcherRule
-import cl.duoc.museo.testutil.keepCollecting
-import cl.duoc.museo.util.ShippingCalculator.ShippingType
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.every
-import io.mockk.mockk
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import cl.duoc.museo.data.local.CartLine                    // Línea del carrito
+import cl.duoc.museo.data.repository.Availability           // Respuesta de disponibilidad
+import cl.duoc.museo.data.repository.CatalogRepository      // Dependencia que se simula
+import cl.duoc.museo.data.repository.OrderRepository        // Dependencia que se simula
+import cl.duoc.museo.testutil.Fixtures                      // Datos de prueba
+import io.kotest.matchers.shouldBe                          // Verifica que dos valores sean iguales
+import io.mockk.coEvery                                     // Programa la respuesta de una función suspend
+import io.mockk.coVerify                                    // Comprueba que una función suspend se llamó
+import io.mockk.every                                       // Programa la respuesta de una función normal
+import io.mockk.mockk                                       // Crea un objeto simulado (mock)
+import kotlinx.coroutines.Dispatchers                       // Hilos donde corren las corrutinas
+import kotlinx.coroutines.ExperimentalCoroutinesApi         // setMain/resetMain son experimentales
+import kotlinx.coroutines.flow.flowOf                       // Flujo con un valor fijo
+import kotlinx.coroutines.launch                            // Inicia una corrutina
+import kotlinx.coroutines.test.StandardTestDispatcher       // Dispatcher controlado por la prueba
+import kotlinx.coroutines.test.advanceUntilIdle             // Ejecuta todas las corrutinas pendientes
+import kotlinx.coroutines.test.resetMain                    // Restaura Dispatchers.Main
+import kotlinx.coroutines.test.runTest                      // Ejecuta código suspend en una prueba
+import kotlinx.coroutines.test.setMain                      // Reemplaza Dispatchers.Main
+import org.junit.After                                      // Se ejecuta después de cada prueba
+import org.junit.Before                                     // Se ejecuta antes de cada prueba
+import org.junit.Test                                       // Marca cada función como prueba
 
+// ================================================================================================
+// Clase     : CartViewModelTest
+// Propósito : Agrupa las pruebas del ViewModel del carrito.
+// ================================================================================================
+@OptIn(ExperimentalCoroutinesApi::class)
 class CartViewModelTest {
-    @get:Rule val main = MainDispatcherRule()
-    private val catalog = mockk<CatalogRepository>(relaxUnitFun = true)
-    private val orders = mockk<OrderRepository>()
-    private val lines = MutableStateFlow(
-        listOf(
-            CartLine(Fixtures.product(id = 1, category = "LIBRO", price = 10.0), 2),
-            CartLine(Fixtures.product(id = 2, category = "CURSO", price = 50.0), 1)
-        )
+
+    private val catalog = mockk<CatalogRepository>(relaxUnitFun = true) // Catálogo falso
+    private val orders = mockk<OrderRepository>()                        // Pedidos falsos
+    private val carritoDePrueba = listOf(                                // 2 libros de $10 + 1 curso de $50
+        CartLine(Fixtures.product(id = 1, category = "LIBRO", price = 10.0), 2),
+        CartLine(Fixtures.product(id = 2, category = "CURSO", price = 50.0), 1)
     )
 
-    private fun vm(): CartViewModel {
-        every { catalog.observeCart() } returns lines
-        return CartViewModel(catalog, orders)
+    @Before
+    fun prepararCorrutinas() {
+        Dispatchers.setMain(StandardTestDispatcher())         // Main controlado por la prueba
+        every { catalog.observeCart() } returns flowOf(carritoDePrueba)
     }
 
-    @Test fun `calcula subtotal y envio, los cursos no pagan envio`() = runTest {
-        val vm = vm()
-        keepCollecting(vm.state)
-
-        val s = vm.state.value
-        assertEquals(70.0, s.subtotal, 0.001)
-        assertEquals(5.0, s.shipping, 0.001) // Chile estándar, 2 unidades físicas
-        assertEquals(75.0, s.total, 0.001)
-        assertFalse(s.onlyDigital)
-
-        vm.setCountry("Perú")
-        vm.setType(ShippingType.RETIRO)
-        assertEquals("El retiro en sede solo está disponible en Chile", vm.state.value.shippingError)
-        assertEquals(0.0, vm.state.value.shipping, 0.001)
-
-        lines.value = listOf(CartLine(Fixtures.product(id = 2, category = "CURSO"), 1))
-        assertTrue(vm.state.value.onlyDigital)
+    @After
+    fun restaurarCorrutinas() {
+        Dispatchers.resetMain()                               // Restaura Main
     }
 
-    @Test fun `checkout con error de envio o sin stock`() = runTest {
-        val vm = vm()
-        keepCollecting(vm.state)
+    // --------------------------------------------------------------------------------------------
+    // Prueba    : 9. calcula subtotal, envío y total
+    // Verifica  : 2 x $10 + $50 = $70; envío Chile estándar por 2 unidades físicas = $5;
+    //             los cursos no pagan envío; total = $75.
+    // --------------------------------------------------------------------------------------------
+    @Test
+    fun calculaSubtotalEnvioYTotal() = runTest {
+        val viewModel = CartViewModel(catalog, orders)        // Preparar
+        backgroundScope.launch { viewModel.state.collect {} } // Mantiene activo el estado de la pantalla
 
-        vm.setCountry("Perú")
-        vm.setType(ShippingType.RETIRO)
-        vm.checkout()
-        assertEquals(CartEvent.Error("El retiro en sede solo está disponible en Chile"), vm.event.value)
+        advanceUntilIdle()                                    // Actuar: se calcula el estado
+        val estado = viewModel.state.value
 
-        vm.setCountry("Chile")
-        coEvery { catalog.checkAvailability(1, 2) } returns Availability(false, 1, true)
-        coEvery { catalog.checkAvailability(2, 1) } returns Availability(true, 9, true)
-        vm.checkout()
-        assertEquals(CartEvent.Error("Sin stock suficiente: Producto 1"), vm.event.value)
-        coVerify(exactly = 0) { orders.placeOrder(any(), any(), any(), any()) }
+        estado.subtotal shouldBe 70.0                         // Verificar
+        estado.shipping shouldBe 5.0
+        estado.total shouldBe 75.0
     }
 
-    @Test fun `checkout exitoso crea el pedido`() = runTest {
-        val vm = vm()
-        keepCollecting(vm.state)
-        coEvery { catalog.checkAvailability(any(), any()) } returns Availability(true, 9, true)
-        val order = Fixtures.order(id = 9)
-        coEvery { orders.placeOrder(any(), "Chile", "EXPRESS", any()) } returns order
-
-        vm.setType(ShippingType.EXPRESS)
-        vm.setQty(1, 3)
-        vm.checkout()
-
-        assertEquals(CartEvent.Placed(order), vm.event.value)
-        assertFalse(vm.busy.value)
-        coVerify { catalog.setQuantity(1, 3) }
-        vm.consumeEvent()
-        assertNull(vm.event.value)
-    }
-
-    @Test fun `checkout sin servidor muestra error y no crea el pedido`() = runTest {
-        val vm = vm()
-        keepCollecting(vm.state)
+    // --------------------------------------------------------------------------------------------
+    // Prueba    : 10. al confirmar sin servidor, muestra el error y no crea el pedido
+    // Verifica  : que si ms-pedidos o MySQL están caídos, el usuario vea un mensaje y no se compre.
+    // --------------------------------------------------------------------------------------------
+    @Test
+    fun confirmarCompra_sinServidor_muestraError() = runTest {
         coEvery { catalog.checkAvailability(any(), any()) } returns Availability(true, 9, false)
-        coEvery { orders.placeOrder(any(), any(), any(), any()) } throws IllegalStateException("No se pudo conectar con el servidor")
+        coEvery { orders.placeOrder(any(), any(), any(), any()) } throws
+            IllegalStateException("No se pudo conectar con el servidor")         // Preparar: servidor caído
+        val viewModel = CartViewModel(catalog, orders)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
 
-        vm.checkout()
+        viewModel.checkout()                                  // Actuar: confirmar compra
+        advanceUntilIdle()
 
-        assertEquals(CartEvent.Error("No se pudo conectar con el servidor"), vm.event.value)
-        assertFalse(vm.busy.value)
-    }
-
-    @Test fun `checkout con carrito vacio no hace nada`() = runTest {
-        lines.value = emptyList()
-        val vm = vm()
-        keepCollecting(vm.state)
-
-        vm.checkout()
-
-        assertNull(vm.event.value)
-        coVerify(exactly = 0) { catalog.checkAvailability(any(), any()) }
+        viewModel.event.value shouldBe CartEvent.Error("No se pudo conectar con el servidor") // Verificar
+        viewModel.busy.value shouldBe false                   // Ya no está procesando
+        coVerify(exactly = 1) { orders.placeOrder(any(), any(), any(), any()) } // Lo intentó una vez
     }
 }

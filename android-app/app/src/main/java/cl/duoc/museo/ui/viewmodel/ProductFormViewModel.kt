@@ -1,5 +1,6 @@
 package cl.duoc.museo.ui.viewmodel
 
+import cl.duoc.museo.data.repository.NO_BACKEND
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -71,6 +72,10 @@ class ProductFormViewModel(
                 price = price!!, stock = stock!!, imageUrl = f.imageUrl, active = f.active
             )
             val online = repo.save(entity, isNew)
+            if (!online) {
+                _form.update { it.copy(saving = false, error = NO_BACKEND) }
+                return@launch
+            }
             if (isNew && entity.active) {
                 val kind = if (entity.category == "CURSO") "CURSO" else "PUBLICACION"
                 notifications.publish(
@@ -85,7 +90,10 @@ class ProductFormViewModel(
     fun deactivate() = viewModelScope.launch {
         val p = original ?: return@launch
         val online = repo.setActive(p, false)
-        _form.update { it.copy(active = false, saved = true, savedOnline = online) }
+        _form.update {
+            if (online) it.copy(active = false, saved = true, savedOnline = true)
+            else it.copy(error = NO_BACKEND)
+        }
     }
 
     /** Elimina definitivamente el producto (DELETE en ms-catalogo). */

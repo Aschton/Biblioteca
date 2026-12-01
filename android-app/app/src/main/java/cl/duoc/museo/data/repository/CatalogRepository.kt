@@ -7,6 +7,7 @@ import cl.duoc.museo.data.local.CartLine
 import cl.duoc.museo.data.local.FavoriteEntity
 import cl.duoc.museo.data.local.ProductEntity
 import cl.duoc.museo.data.remote.CatalogoApi
+import cl.duoc.museo.data.remote.ProductDto
 import cl.duoc.museo.data.remote.ensureSuccess
 import cl.duoc.museo.data.remote.toDto
 import cl.duoc.museo.data.remote.toEntity
@@ -14,6 +15,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
 
 data class Availability(val available: Boolean, val stock: Int, val checkedOnline: Boolean)
 
@@ -45,18 +50,31 @@ class CatalogRepository(
 
     // ----- Administración (alta, modificación, desactivación) -----
 
+    /** Guarda en ms-catalogo. Devuelve false si no hay backend; en ese caso no se guarda nada. */
+
     suspend fun save(product: ProductEntity, isNew: Boolean): Boolean = try {
         val saved = if (isNew) api.createProduct(product.toDto(sendId = false))
         else api.updateProduct(product.id, product.toDto())
-        dao.upsert(saved.toEntity().copy(imageUrl = product.imageUrl))
+        val conFoto = uploadPhoto(saved, product.imageUrl)
+        dao.upsert(conFoto.toEntity())
         true
     } catch (e: Exception) {
-        val local = if (isNew) {
-            val id = System.currentTimeMillis() % 1_000_000_000L + 1000L
-            product.copy(id = id, qrCode = "PROD:$id")
-        } else product
-        dao.upsert(local)
-        false
+        false   // Sin backend no se guarda nada (ni en el servidor ni en el teléfono)
+    }
+
+    /**
+     * Si la foto es nueva (archivo tomado con la cámara), la sube a ms-catalogo y devuelve el
+     * producto con la URL del backend. Si no hay foto nueva o la subida falla, deja la ruta local.
+     */
+    private suspend fun uploadPhoto(saved: ProductDto, imageUrl: String): ProductDto {
+        val file = File(imageUrl)
+        if (imageUrl.isBlank() || imageUrl.startsWith("http") || !file.exists()) return saved.copy(imageUrl = imageUrl)
+        return try {
+            val part = MultipartBody.Part.createFormData("file", file.name, file.asRequestBody("image/jpeg".toMediaType()))
+            api.uploadImage(saved.id ?: 0L, part)
+        } catch (e: Exception) {
+            saved.copy(imageUrl = imageUrl)
+        }
     }
 
     suspend fun setActive(product: ProductEntity, active: Boolean): Boolean {

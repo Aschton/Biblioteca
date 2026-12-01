@@ -83,6 +83,23 @@ class ProductFormViewModelTest {
         assertTrue(vm.form.value.deleted)
     }
 
+    @Test fun `sin backend no se guarda ni se desactiva y avisa`() = runTest {
+        val p = Fixtures.product(id = 2)
+        coEvery { repo.getProduct(2) } returns p
+        coEvery { repo.save(any(), false) } returns false
+        coEvery { repo.setActive(p, false) } returns false
+        val vm = ProductFormViewModel(SavedStateHandle(mapOf("id" to 2L)), repo, notifications)
+
+        vm.save()
+        assertFalse(vm.form.value.saved)
+        assertEquals(cl.duoc.museo.data.repository.NO_BACKEND, vm.form.value.error)
+        vm.clearError()
+
+        vm.deactivate()
+        assertFalse(vm.form.value.saved)
+        assertEquals(cl.duoc.museo.data.repository.NO_BACKEND, vm.form.value.error)
+    }
+
     @Test fun `producto nuevo no se puede desactivar ni eliminar`() = runTest {
         val vm = ProductFormViewModel(SavedStateHandle(), repo, notifications)
 
